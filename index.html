@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>福和國中｜段考讀卡進度</title>
+<style>
+  :root{
+    --bg:#fbf6ee; --card:#ffffff; --ink:#3d3229; --muted:#8a7b6c;
+    --line:#eadfce; --accent:#e07a5f; --done:#5b9a68; --done-bg:#eaf5ec;
+    --wait:#c9a227; --wait-bg:#fdf6dd;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
+       background:var(--bg);color:var(--ink);line-height:1.5}
+  header{padding:22px 16px 10px;text-align:center}
+  header h1{margin:0;font-size:1.6rem;letter-spacing:.05em}
+  header p{margin:4px 0 0;color:var(--muted);font-size:.95rem}
+  .badge{display:inline-block;margin-top:8px;padding:3px 12px;border-radius:999px;
+         background:var(--accent);color:#fff;font-size:.8rem}
+  main{max-width:980px;margin:0 auto;padding:8px 16px 40px}
+
+  .picker{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;
+          background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:10px 0 18px}
+  .picker label{font-size:.9rem;color:var(--muted)}
+  .picker select{font-size:1rem;padding:6px 10px;border-radius:10px;border:1px solid var(--line);
+                 background:#fffdf9;color:var(--ink);font-family:inherit}
+  .btn{font-family:inherit;font-size:.95rem;padding:7px 14px;border-radius:10px;border:none;cursor:pointer}
+  .btn-primary{background:var(--accent);color:#fff}
+  .btn-ghost{background:#f3ebdf;color:var(--ink)}
+  .current-tag{font-size:.85rem;color:var(--done);font-weight:600}
+
+  .exam-title{text-align:center;font-size:1.3rem;font-weight:700;margin:4px 0 2px}
+  .summary{text-align:center;color:var(--muted);margin-bottom:16px}
+  .progress{height:12px;background:#efe5d6;border-radius:999px;overflow:hidden;max-width:420px;margin:8px auto 0}
+  .progress > div{height:100%;background:var(--done);width:0;transition:width .5s}
+
+  .tabs{display:flex;justify-content:center;gap:8px;margin:0 0 16px;flex-wrap:wrap}
+  .tab{font-family:inherit;font-size:1rem;padding:7px 18px;border-radius:999px;border:2px solid var(--line);
+       background:#fff;color:var(--ink);cursor:pointer}
+  .tab.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .grade{background:#fffaf2;border:1px solid var(--line);border-radius:20px;padding:14px;margin-bottom:16px}
+  .grade-head{display:flex;justify-content:space-between;align-items:center;margin:0 4px 12px}
+  .grade-head h2{margin:0;font-size:1.25rem}
+  .grade-head span{color:var(--muted);font-size:.95rem}
+  .grade-head span.all{color:var(--done);font-weight:700}
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+  @media (min-width:560px){.grid{grid-template-columns:repeat(3,1fr)}}
+  @media (min-width:860px){.grid{grid-template-columns:repeat(5,1fr)}}
+  .subj{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:22px 10px 14px;
+        text-align:center;transition:all .25s;position:relative;user-select:none}
+  .subj .icon{font-size:1.8rem}
+  .subj .name{font-size:1.45rem;font-weight:700;margin:4px 0}
+  .subj .state{display:inline-block;white-space:nowrap;padding:4px 10px;border-radius:999px;font-size:.9rem;font-weight:600;
+               background:var(--wait-bg);color:var(--wait)}
+  .subj .time{font-size:.8rem;color:var(--muted);margin-top:8px;min-height:1.2em}
+  .subj.done{border-color:var(--done);background:var(--done-bg)}
+  .subj.done .state{background:var(--done);color:#fff}
+  .admin .subj{cursor:pointer}
+  .admin .subj:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(0,0,0,.06)}
+  .admin .subj::after{content:"點一下打勾";position:absolute;top:8px;right:10px;font-size:.7rem;color:var(--muted)}
+  .admin .subj.done::after{content:"點一下可取消"}
+
+  .notice{margin:20px auto 0;max-width:620px;background:#fff7ea;border:1px dashed #e7c98f;border-radius:14px;
+          padding:12px 16px;font-size:.92rem;color:#7a5b2a;text-align:center}
+  footer{text-align:center;color:var(--muted);font-size:.8rem;padding-bottom:24px}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#bbb;margin-right:5px;vertical-align:middle}
+  .dot.on{background:var(--done)}
+
+  /* 確認視窗 */
+  .modal{position:fixed;inset:0;background:rgba(40,30,20,.35);display:none;align-items:center;justify-content:center;padding:16px}
+  .modal.show{display:flex}
+  .modal .box{background:#fff;border-radius:16px;padding:20px;max-width:340px;width:100%;text-align:center}
+  .modal .box p{margin:0 0 16px;font-size:1.05rem}
+  .modal .box .btn{margin:0 6px}
+</style>
+</head>
+<body>
+<header>
+  <h1>📝 段考讀卡進度</h1>
+  <p>福和國中 教務處 註冊組</p>
+  <span class="badge" id="modeBadge" style="display:none">教務處管理模式</span>
+</header>
+
+<main id="app">
+  <div class="picker">
+    <label>學年度</label>
+    <select id="selYear"></select>
+    <label>學期</label>
+    <select id="selSem"><option value="1">上學期</option><option value="2">下學期</option></select>
+    <label>段考</label>
+    <select id="selExam"><option value="1">第一次</option><option value="2">第二次</option><option value="3">第三次</option></select>
+    <span class="current-tag" id="currentTag"></span>
+    <button class="btn btn-primary" id="btnSetCurrent" style="display:none">設為目前段考</button>
+    <button class="btn btn-ghost" id="btnBack" style="display:none">回到目前段考</button>
+  </div>
+
+  <div class="exam-title" id="examTitle"></div>
+  <div class="summary" id="summary"></div>
+  <div class="progress"><div id="bar"></div></div>
+  <div style="height:18px"></div>
+
+  <div class="tabs" id="tabs">
+    <button class="tab on" data-g="all">全部年級</button>
+    <button class="tab" data-g="7">七年級</button>
+    <button class="tab" data-g="8">八年級</button>
+    <button class="tab" data-g="9">九年級</button>
+  </div>
+
+  <div id="grades"></div>
+
+  <div class="notice" id="notice">打勾的科目表示<b>已完成讀卡</b>，請老師到<b>教務處註冊組</b>領取成績單 😊</div>
+</main>
+
+<footer><span class="dot" id="connDot"></span><span id="connText">連線中…</span></footer>
+
+<div class="modal" id="modal"><div class="box">
+  <p id="modalText"></p>
+  <button class="btn btn-ghost" id="modalNo">取消</button>
+  <button class="btn btn-primary" id="modalYes">確定</button>
+</div></div>
+
+<script type="module">
+/* ============================================================
+   ① 把下面換成你 Firebase 專案（fuhe-board）的設定
+      Firebase 主控台 → 專案設定 → 一般 → 你的應用程式 → SDK 設定
+   ※ 沒換的話，會自動進入「示範模式」（只存在這台電腦，可開兩個分頁測試同步）
+   ============================================================ */
+const firebaseConfig = {
+  apiKey: "AIzaSyBgO69052mbZ4RdGvL_GG2bcu0XD9NSN7I",
+  authDomain: "fuhe-board.firebaseapp.com",
+  projectId: "fuhe-board",
+  storageBucket: "fuhe-board.firebasestorage.app",
+  messagingSenderId: "515261096272",
+  appId: "1:515261096272:web:2292468ac45bd85f24cc55"
+};
+
+const SUBJECTS = [
+  { key:"國文", icon:"📖" },
+  { key:"英語", icon:"🔤" },
+  { key:"數學", icon:"📐" },
+  { key:"社會", icon:"🌏" },
+  { key:"自然", icon:"🔬" },
+];
+const GRADES = [ { key:"7", name:"七年級" }, { key:"8", name:"八年級" }, { key:"9", name:"九年級" } ];
+const SEM_NAME  ={ "1":"上學期", "2":"下學期" };
+const EXAM_NAME = { "1":"第一次段考", "2":"第二次段考", "3":"第三次段考" };
+
+const isAdmin = location.hash === "#admin";
+const DEMO = firebaseConfig.apiKey.startsWith("請");
+const $ = id => document.getElementById(id);
+
+/* ---------- 依今天日期推算預設學年度／學期 ---------- */
+function guessNow(){
+  const d = new Date(), y = d.getFullYear() - 1911, m = d.getMonth() + 1;
+  if (m >= 8) return { year: y, sem: "1" };
+  if (m === 1) return { year: y - 1, sem: "1" };
+  return { year: y - 1, sem: "2" };
+}
+const now = guessNow();
+const FIRST_YEAR = 115;   // 這個系統開始使用的學年度
+for (let y = Math.max(now.year + 1, FIRST_YEAR); y >= FIRST_YEAR; y--) {
+  $("selYear").insertAdjacentHTML("beforeend", `<option value="${y}">${y} 學年度</option>`);
+}
+
+/* ---------- 資料層：Firebase 或 示範模式 ---------- */
+let store;
+if (!DEMO) {
+  const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
+  const fs = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
+  const db = fs.getFirestore(initializeApp(firebaseConfig));
+  store = {
+    watchExam(id, cb){ return fs.onSnapshot(fs.doc(db,"cardReading",id), s => cb(s.data() || {}), onErr); },
+    watchCurrent(cb){ return fs.onSnapshot(fs.doc(db,"cardReadingSettings","current"), s => cb(s.data() || null), onErr); },
+    setSubject(id, subj, done){
+      return fs.setDoc(fs.doc(db,"cardReading",id), { [subj]: { done, at: done ? Date.now() : null } }, { merge:true });
+    },
+    setCurrent(v){ return fs.setDoc(fs.doc(db,"cardReadingSettings","current"), v); }
+  };
+} else {
+  const bc = "BroadcastChannel" in window ? new BroadcastChannel("cardReadingDemo") : null;
+  const listeners = new Set();
+  const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+  const write = (k,v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} listeners.forEach(f=>f()); bc && bc.postMessage(1); };
+  bc && (bc.onmessage = () => listeners.forEach(f=>f()));
+  store = {
+    watchExam(id, cb){ const f=()=>cb(read("cr_"+id)||{}); listeners.add(f); f(); return ()=>listeners.delete(f); },
+    watchCurrent(cb){ const f=()=>cb(read("cr_current")); listeners.add(f); f(); return ()=>listeners.delete(f); },
+    async setSubject(id, subj, done){ const d=read("cr_"+id)||{}; d[subj]={done,at:done?Date.now():null}; write("cr_"+id,d); },
+    async setCurrent(v){ write("cr_current", v); }
+  };
+}
+
+function onErr(e){
+  console.error(e);
+  $("connDot").classList.remove("on");
+  $("connText").textContent = "連線失敗，請重新整理（若持續發生請確認 Firestore 規則）";
+}
+
+/* ---------- 畫面 ---------- */
+if (isAdmin) {
+  document.body.classList.add("admin");
+  $("modeBadge").style.display = "inline-block";
+  $("btnSetCurrent").style.display = "inline-block";
+  $("notice").innerHTML = "讀完一科就點一下該科卡片打勾，老師那邊會立刻看到。<br>新的段考開始前，記得先選好學年度／學期／段考，再按「設為目前段考」。";
+}
+
+let current = null, viewing = null, unsubExam = null, examData = {};
+const idOf = v => `${v.year}-${v.sem}-${v.exam}`;
+const sameAs = (a,b) => a && b && idOf(a) === idOf(b);
+
+function setPickers(v){ $("selYear").value = v.year; $("selSem").value = v.sem; $("selExam").value = v.exam; }
+function readPickers(){ return { year: $("selYear").value, sem: $("selSem").value, exam: $("selExam").value }; }
+
+function view(v){
+  viewing = v; setPickers(v);
+  $("examTitle").textContent = `${v.year} 學年度 ${SEM_NAME[v.sem]}　${EXAM_NAME[v.exam]}`;
+  const isCur = sameAs(v, current);
+  $("currentTag").textContent = isCur ? "● 目前段考" : "";
+  $("btnBack").style.display = (!isCur && current) ? "inline-block" : "none";
+  $("btnSetCurrent").style.display = (isAdmin && !isCur) ? "inline-block" : "none";
+  unsubExam && unsubExam();
+  unsubExam = store.watchExam(idOf(v), d => { examData = d; render(); });
+}
+
+function fmt(ts){
+  if (!ts) return "";
+  const d = new Date(ts), p = n => String(n).padStart(2,"0");
+  return `${d.getMonth()+1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())} 完成`;
+}
+
+let gradeFilter = (() => { try { return localStorage.getItem("cr_grade") || "all"; } catch { return "all"; } })();
+
+function render(){
+  const shown = GRADES.filter(g => gradeFilter === "all" || g.key === gradeFilter);
+  let n = 0, total = 0;
+  $("grades").innerHTML = shown.map(g => {
+    let gn = 0;
+    const cards = SUBJECTS.map(s => {
+      const it = examData[`${g.key}_${s.key}`] || {}, done = !!it.done;
+      if (done) gn++;
+      return `<div class="subj ${done?"done":""}" data-field="${g.key}_${s.key}" data-label="${g.name}${s.key}">
+        <div class="icon">${done ? "✅" : s.icon}</div>
+        <div class="name">${s.key}</div>
+        <div class="state">${done ? "✔ 可領成績單" : "尚未完成"}</div>
+        <div class="time">${done ? fmt(it.at) : ""}</div>
+      </div>`;
+    }).join("");
+    n += gn; total += SUBJECTS.length;
+    const all = gn === SUBJECTS.length;
+    return `<section class="grade">
+      <div class="grade-head"><h2>${g.name}</h2>
+        <span class="${all?"all":""}">${all ? "🎉 五科全部完成" : `已完成 ${gn} / ${SUBJECTS.length} 科`}</span></div>
+      <div class="grid">${cards}</div>
+    </section>`;
+  }).join("");
+  const label = gradeFilter === "all" ? "全校" : GRADES.find(g=>g.key===gradeFilter).name;
+  $("summary").textContent = n === total ? `🎉 ${label}全部讀卡完成！` : `${label}已完成 ${n} / ${total} 科`;
+  $("bar").style.width = (n / total * 100) + "%";
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.g === gradeFilter));
+  $("connDot").classList.add("on");
+  $("connText").textContent = (DEMO ? "示範模式（尚未連上 Firebase）" : "即時同步中") + "　最後更新 " + new Date().toLocaleTimeString("zh-TW",{hour12:false});
+}
+
+/* ---------- 確認視窗 ---------- */
+function ask(text){
+  return new Promise(res => {
+    $("modalText").innerHTML = text; $("modal").classList.add("show");
+    const done = v => { $("modal").classList.remove("show"); $("modalYes").onclick = $("modalNo").onclick = null; res(v); };
+    $("modalYes").onclick = () => done(true); $("modalNo").onclick = () => done(false);
+  });
+}
+
+/* ---------- 事件 ---------- */
+$("grades").addEventListener("click", async e => {
+  if (!isAdmin) return;
+  const card = e.target.closest(".subj"); if (!card) return;
+  const field = card.dataset.field, done = !!(examData[field] && examData[field].done);
+  if (done && !(await ask(`確定要取消「<b>${card.dataset.label}</b>」的打勾嗎？`))) return;
+  try { await store.setSubject(idOf(viewing), field, !done); } catch(err){ onErr(err); }
+});
+$("tabs").addEventListener("click", e => {
+  const t = e.target.closest(".tab"); if (!t) return;
+  gradeFilter = t.dataset.g;
+  try { localStorage.setItem("cr_grade", gradeFilter); } catch {}
+  render();
+});
+
+["selYear","selSem","selExam"].forEach(id => $(id).addEventListener("change", () => view(readPickers())));
+$("btnBack").onclick = () => current && view(current);
+$("btnSetCurrent").onclick = async () => {
+  const v = readPickers();
+  if (await ask(`把「${v.year} 學年度 ${SEM_NAME[v.sem]} ${EXAM_NAME[v.exam]}」設為目前段考？<br><small>老師打開網頁時會直接看到這次段考。</small>`)) {
+    await store.setCurrent(v);
+  }
+};
+
+/* ---------- 啟動：跟著「目前段考」走 ---------- */
+let first = true;
+store.watchCurrent(c => {
+  const wasViewingCurrent = first || sameAs(viewing, current);
+  current = c;
+  if (wasViewingCurrent) view(c || { year: String(now.year), sem: now.sem, exam: "1" });
+  else view(viewing);
+  first = false;
+});
+</script>
+</body>
+</html>
