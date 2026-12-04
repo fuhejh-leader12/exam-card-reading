@@ -56,6 +56,16 @@
   .subj .time{font-size:.8rem;color:var(--muted);margin-top:8px;min-height:1.2em}
   .subj.done{border-color:var(--done);background:var(--done-bg)}
   .subj.done .state{background:var(--done);color:#fff}
+  .subj.upd{border-color:#ef8a3c;background:#fff3e6}
+  .subj.upd .state{background:#ef8a3c}
+  .subj .ver{display:inline-block;margin-top:8px;padding:3px 10px;border-radius:999px;background:#ef8a3c;color:#fff;font-size:.82rem;font-weight:700;white-space:nowrap}
+  .subj .acts{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:10px}
+  .subj .acts button{font-family:inherit;font-size:.8rem;padding:6px 10px;min-height:34px;border-radius:9px;border:1px solid #efc49a;background:#fff;color:#b85a12;cursor:pointer}
+  .subj .acts button.undo{border-color:var(--line);color:var(--muted)}
+  .updbox{display:none;max-width:760px;margin:0 auto 16px;background:#fff3e6;border:2px solid #ef8a3c;border-radius:16px;padding:12px 16px;color:#7a3d0a}
+  .updbox.show{display:block}
+  .updbox b{color:#c2570c}
+  .updbox ul{margin:6px 0 0;padding-left:1.2em}
   .admin .subj{cursor:pointer}
   .admin .subj:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(0,0,0,.06)}
   .admin .subj::after{content:"點一下打勾";position:absolute;top:8px;right:10px;font-size:.7rem;color:var(--muted)}
@@ -107,6 +117,8 @@
     <button class="tab" data-g="9">九年級</button>
   </div>
 
+  <div class="updbox" id="updbox"></div>
+
   <div id="grades"></div>
 
   <div class="notice" id="notice">打勾的科目表示<b>已完成讀卡</b>，請老師到<b>教務處註冊組</b>領取成績單 😊</div>
@@ -127,12 +139,12 @@
    ※ 沒換的話，會自動進入「示範模式」（只存在這台電腦，可開兩個分頁測試同步）
    ============================================================ */
 const firebaseConfig = {
-  apiKey: "AIzaSyBgO69052mbZ4RdGvL_GG2bcu0XD9NSN7I",
+  apiKey: "請貼上你的apiKey",
   authDomain: "fuhe-board.firebaseapp.com",
   projectId: "fuhe-board",
-  storageBucket: "fuhe-board.firebasestorage.app",
-  messagingSenderId: "515261096272",
-  appId: "1:515261096272:web:2292468ac45bd85f24cc55"
+  storageBucket: "fuhe-board.appspot.com",
+  messagingSenderId: "",
+  appId: ""
 };
 
 const SUBJECTS = [
@@ -172,8 +184,8 @@ if (!DEMO) {
   store = {
     watchExam(id, cb){ return fs.onSnapshot(fs.doc(db,"cardReading",id), s => cb(s.data() || {}), onErr); },
     watchCurrent(cb){ return fs.onSnapshot(fs.doc(db,"cardReadingSettings","current"), s => cb(s.data() || null), onErr); },
-    setSubject(id, subj, done){
-      return fs.setDoc(fs.doc(db,"cardReading",id), { [subj]: { done, at: done ? Date.now() : null } }, { merge:true });
+    setSubject(id, subj, obj){
+      return fs.setDoc(fs.doc(db,"cardReading",id), { [subj]: obj }, { merge:true });
     },
     setCurrent(v){ return fs.setDoc(fs.doc(db,"cardReadingSettings","current"), v); }
   };
@@ -186,7 +198,7 @@ if (!DEMO) {
   store = {
     watchExam(id, cb){ const f=()=>cb(read("cr_"+id)||{}); listeners.add(f); f(); return ()=>listeners.delete(f); },
     watchCurrent(cb){ const f=()=>cb(read("cr_current")); listeners.add(f); f(); return ()=>listeners.delete(f); },
-    async setSubject(id, subj, done){ const d=read("cr_"+id)||{}; d[subj]={done,at:done?Date.now():null}; write("cr_"+id,d); },
+    async setSubject(id, subj, obj){ const d=read("cr_"+id)||{}; d[subj]=obj; write("cr_"+id,d); },
     async setCurrent(v){ write("cr_current", v); }
   };
 }
@@ -202,7 +214,7 @@ if (isAdmin) {
   document.body.classList.add("admin");
   $("modeBadge").style.display = "inline-block";
   $("btnSetCurrent").style.display = "inline-block";
-  $("notice").innerHTML = "讀完一科就點一下該科卡片打勾，老師那邊會立刻看到。<br>新的段考開始前，記得先選好學年度／學期／段考，再按「設為目前段考」。";
+  $("notice").innerHTML = "成績單印好就點一下該科卡片打勾，老師那邊會立刻看到。<br>老師修改答案、重印成績單後，按該科的「成績單已更新」，拿過舊版的老師就會看到提醒。<br>新的段考開始前，記得先選好學年度／學期／段考，再按「設為目前段考」。";
 }
 
 let current = null, viewing = null, unsubExam = null, examData = {};
@@ -223,27 +235,33 @@ function view(v){
   unsubExam = store.watchExam(idOf(v), d => { examData = d; render(); });
 }
 
-function fmt(ts){
-  if (!ts) return "";
+function hm(ts){
   const d = new Date(ts), p = n => String(n).padStart(2,"0");
-  return `${d.getMonth()+1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())} 完成`;
+  return `${d.getMonth()+1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
+function fmt(ts){ return ts ? hm(ts) + " 完成" : ""; }
+const versOf = it => Array.isArray(it && it.vers) ? it.vers : [];
 
 let gradeFilter = (() => { try { return localStorage.getItem("cr_grade") || "all"; } catch { return "all"; } })();
 
 function render(){
+  const updated = [];
   const shown = GRADES.filter(g => gradeFilter === "all" || g.key === gradeFilter);
   let n = 0, total = 0;
   $("grades").innerHTML = shown.map(g => {
     let gn = 0;
     const cards = SUBJECTS.map(s => {
-      const it = examData[`${g.key}_${s.key}`] || {}, done = !!it.done;
+      const it = examData[`${g.key}_${s.key}`] || {}, done = !!it.done, vers = done ? versOf(it) : [];
       if (done) gn++;
-      return `<div class="subj ${done?"done":""}" data-field="${g.key}_${s.key}" data-label="${g.name}${s.key}">
-        <div class="icon">${done ? "✅" : s.icon}</div>
+      if (vers.length) updated.push({ label: `${g.name}${s.key}`, v: vers.length + 1, t: vers[vers.length - 1] });
+      const upd = vers.length > 0;
+      return `<div class="subj ${done?"done":""} ${upd?"upd":""}" data-field="${g.key}_${s.key}" data-label="${g.name}${s.key}">
+        <div class="icon">${upd ? "🔄" : done ? "✅" : s.icon}</div>
         <div class="name">${s.key}</div>
         <div class="state">${done ? "✔ 可領成績單" : "尚未完成"}</div>
-        <div class="time">${done ? fmt(it.at) : ""}</div>
+        ${upd ? `<div><span class="ver">已更新（第 ${vers.length + 1} 版）</span></div>` : ""}
+        <div class="time">${upd ? `${hm(vers[vers.length-1])} 更新<br><small>首次 ${hm(it.at)}</small>` : done ? fmt(it.at) : ""}</div>
+        ${isAdmin && done ? `<div class="acts"><button type="button" data-act="ver">成績單已更新</button>${upd ? `<button type="button" class="undo" data-act="unver">撤銷更新</button>` : ""}</div>` : ""}
       </div>`;
     }).join("");
     n += gn; total += SUBJECTS.length;
@@ -254,6 +272,9 @@ function render(){
       <div class="grid">${cards}</div>
     </section>`;
   }).join("");
+  $("updbox").classList.toggle("show", updated.length > 0);
+  $("updbox").innerHTML = updated.length ? `<b>🔄 以下科目的成績單已重新列印</b>，之前拿過的老師請回教務處換新版：<ul>${
+    updated.map(u => `<li>${u.label}　第 ${u.v} 版（${hm(u.t)}）</li>`).join("")}</ul>` : "";
   const label = gradeFilter === "all" ? "全校" : GRADES.find(g=>g.key===gradeFilter).name;
   $("summary").textContent = n === total ? `🎉 ${label}全部讀卡完成！` : `${label}已完成 ${n} / ${total} 科`;
   $("bar").style.width = (n / total * 100) + "%";
@@ -275,9 +296,23 @@ function ask(text){
 $("grades").addEventListener("click", async e => {
   if (!isAdmin) return;
   const card = e.target.closest(".subj"); if (!card) return;
-  const field = card.dataset.field, done = !!(examData[field] && examData[field].done);
-  if (done && !(await ask(`確定要取消「<b>${card.dataset.label}</b>」的打勾嗎？`))) return;
-  try { await store.setSubject(idOf(viewing), field, !done); } catch(err){ onErr(err); }
+  const field = card.dataset.field, label = card.dataset.label;
+  const it = examData[field] || {}, done = !!it.done, vers = versOf(it);
+  const btn = e.target.closest("button[data-act]");
+  let obj;
+  if (btn && btn.dataset.act === "ver") {
+    if (!(await ask(`「<b>${label}</b>」的成績單已重新列印？<br><small>將標示為第 ${vers.length + 2} 版，並提醒老師換新。</small>`))) return;
+    obj = { done: true, at: it.at || Date.now(), vers: vers.concat(Date.now()) };
+  } else if (btn && btn.dataset.act === "unver") {
+    if (!(await ask(`撤銷「<b>${label}</b>」最近一次的更新標記？<br><small>會回到第 ${vers.length} 版。</small>`))) return;
+    obj = { done: true, at: it.at || Date.now(), vers: vers.slice(0, -1) };
+  } else if (done) {
+    if (!(await ask(`確定要取消「<b>${label}</b>」的打勾嗎？${vers.length ? "<br><small>更新紀錄也會一起清除。</small>" : ""}`))) return;
+    obj = { done: false, at: null, vers: [] };
+  } else {
+    obj = { done: true, at: Date.now(), vers: [] };
+  }
+  try { await store.setSubject(idOf(viewing), field, obj); } catch(err){ onErr(err); }
 });
 $("tabs").addEventListener("click", e => {
   const t = e.target.closest(".tab"); if (!t) return;
